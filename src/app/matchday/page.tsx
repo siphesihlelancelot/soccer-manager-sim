@@ -12,7 +12,7 @@ import { Play, Clock, Trophy, Activity, RefreshCw } from 'lucide-react';
 import { useTranslation } from '@/contexts/TranslationContext';
 
 export default function MatchdayPage() {
-  const { fixtures, clubs, simulateFixture, activeClubId, setActiveClub } = useGameStore();
+  const { fixtures, clubs, simulateFixture, advanceMatchday, activeClubId, setActiveClub } = useGameStore();
   const { t } = useTranslation()!;
   const [simulating, setSimulating] = useState<string | null>(null);
 
@@ -138,13 +138,13 @@ export default function MatchdayPage() {
             <h3 className="text-sm font-semibold text-slate-300 mb-3">Quick Actions</h3>
             <div className="space-y-2">
               <Button
-                onClick={() => setActiveClub(club?.id ?? '')}
+                onClick={() => window.location.assign('/dashboard')}
                 variant="secondary"
                 className="w-full py-2 text-xs"
               >
                 {t('btn.select_your_club')}
               </Button>
-              <Button variant="primary" className="w-full py-2 text-xs">
+              <Button onClick={() => advanceMatchday()} variant="primary" className="w-full py-2 text-xs">
                 {t('btn.advance_matchday')}
               </Button>
             </div>

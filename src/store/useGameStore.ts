@@ -20,6 +20,97 @@ import {
 import { loadGuestState, saveGuestState, clearGuestState } from '@/lib/supabase';
 import { buildWorldState } from '@/lib/worldGenerator';
 
+function shuffle<T>(arr: T[], seed = 1): T[] {
+  const a = [...arr];
+  let s = seed;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function generateRoundRobinFixtures(clubs: Club[], leagueId: string, season: number) {
+  const ids = clubs.map((c) => c.id);
+  const list = ids.length % 2 === 0 ? [...ids] : [...ids, 'BYE'];
+  const n = list.length;
+  const half = n / 2;
+  const rounds: Array<Array<{ home: string; away: string }>> = [];
+
+  let arr = [...list];
+  for (let r = 0; r < n - 1; r++) {
+    const pairs: Array<{ home: string; away: string }> = [];
+    for (let i = 0; i < half; i++) {
+      const home = arr[i];
+      const away = arr[n - 1 - i];
+      if (home !== 'BYE' && away !== 'BYE') {
+        pairs.push(r % 2 === 0 ? { home, away } : { home: away, away: home });
+      }
+    }
+    rounds.push(pairs);
+    arr = [arr[0], arr[n - 1], ...arr.slice(1, n - 1)];
+  }
+
+  // second half (reverse)
+  const reverseRounds = rounds.map((pairs) => pairs.map((p) => ({ home: p.away, away: p.home })));
+  const all = [...rounds, ...reverseRounds];
+
+  const fixtures: Fixture[] = [];
+  let matchday = 1;
+  for (const round of all) {
+    for (const p of round) {
+      fixtures.push({
+        id: `fx_${leagueId}_${season}_${matchday}_${p.home}_${p.away}`,
+        league_id: leagueId,
+        home_club_id: p.home,
+        away_club_id: p.away,
+        matchday,
+        kickoff_at: null,
+        status: 'scheduled',
+        home_score: 0,
+        away_score: 0,
+        home_possession: 50,
+        away_possession: 50,
+        match_events: [],
+        home_player_ratings: {},
+        away_player_ratings: {},
+        season,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+    }
+    matchday++;
+  }
+  return fixtures;
+}
+
+function buildInitialStandings(clubs: Club[], leagueId: string, season: number): LeagueStanding[] {
+  return clubs.map((c, i) => ({
+    id: `st_${leagueId}_${season}_${c.id}`,
+    league_id: leagueId,
+    club_id: c.id,
+    season,
+    played: 0,
+    won: 0,
+    drawn: 0,
+    lost: 0,
+    gf: 0,
+    ga: 0,
+    gd: 0,
+    points: 0,
+    position: i + 1,
+    updated_at: new Date().toISOString(),
+  }));
+}
+
+function makeNews(type: string, title: string, body: string) {
+  return { id: `news_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, type, title, body, date: new Date().toISOString() };
+}
+
 interface GameStore {
   // Data
   nations: Nation[];
@@ -31,6 +122,7 @@ interface GameStore {
   managers: Manager[];
   tactics: any[];
   transfers: Transfer[];
+  news: any[];
   game_state: GameState | null;
 
   // UI
@@ -50,6 +142,7 @@ interface GameStore {
   submitTransferBid: (player_id: string, to_club_id: string, fee: number, message?: string) => void;
   advanceMatchday: () => void;
   resetGame: () => void;
+  chooseClub: (clubId: string) => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -65,6 +158,7 @@ export const useGameStore = create<GameStore>()(
       managers: [],
       tactics: [],
       transfers: [],
+      news: [],
       game_state: null,
       activeClubId: null,
       userId: null,
@@ -86,6 +180,7 @@ export const useGameStore = create<GameStore>()(
               ...guest,
               nations: world.nations,
               leagues: world.leagues,
+              news: (guest as any).news || [],
               userId: userId || null,
               isGuest: !userId,
               isLoading: false,
@@ -96,11 +191,14 @@ export const useGameStore = create<GameStore>()(
           // Build fresh world
           const world = buildWorldState();
 
-          // Assign user to first club if no user (guest mode)
-          let activeClubId = null;
-          if (world.clubs.length > 0) {
-            activeClubId = world.clubs[0].id;
-          }
+          // Let user choose their club in setup flow
+          let activeClubId: string | null = null;
+
+          const starterNews = [
+            makeNews('world', 'Global season kicks off', 'Managers around the world prepare for a new season. Choose your club and set your tactics.'),
+            makeNews('transfer', 'Transfer window open', 'Clubs are scouting the market for reinforcements as the summer window opens.'),
+            makeNews('rumour', 'Coaching carousel begins', 'Several clubs are evaluating managerial changes after pre-season performances.'),
+          ];
 
           const initialState: GuestState = {
             version: 1,
@@ -134,6 +232,7 @@ export const useGameStore = create<GameStore>()(
 
           set({
             ...initialState,
+            news: starterNews,
             nations: world.nations,
             leagues: world.leagues,
             activeClubId,
@@ -142,7 +241,7 @@ export const useGameStore = create<GameStore>()(
             isLoading: false,
           });
 
-          saveGuestState(initialState);
+          saveGuestState({ ...initialState, ...( { news: starterNews } as any ) });
         } catch (e: any) {
           set({ isLoading: false, error: e.message || 'Failed to initialize game' });
         }
@@ -310,21 +409,126 @@ export const useGameStore = create<GameStore>()(
         }
       },
 
+      chooseClub: (clubId: string) => {
+        const state = get();
+        const club = state.clubs.find((c) => c.id === clubId);
+        if (!club) return;
+
+        let fixtures = [...state.fixtures];
+        let standings = [...state.standings];
+        let news = [...(state.news || [])];
+
+        const season = state.game_state?.current_season || 1;
+        const leagueId = club.league_id;
+        if (leagueId) {
+          const leagueClubs = state.clubs.filter((c) => c.league_id === leagueId);
+          const hasFixtures = fixtures.some((f) => f.league_id === leagueId && f.season === season);
+          if (!hasFixtures && leagueClubs.length >= 2) {
+            const newFixtures = generateRoundRobinFixtures(leagueClubs, leagueId, season);
+            fixtures = [...fixtures, ...newFixtures];
+            const newStandings = buildInitialStandings(leagueClubs, leagueId, season);
+            standings = [...standings.filter((s) => !(s.league_id === leagueId && s.season === season)), ...newStandings];
+            news = [
+              makeNews('club', `You are now manager of ${club.name}`, `The board welcomes you. Your goal: compete in the league and build a winning squad.`),
+              makeNews('league', 'Season fixtures released', `${leagueClubs.length} clubs will battle this season. Matchday 1 is ready.`),
+              ...news,
+            ].slice(0, 30);
+          }
+        }
+
+        set({ activeClubId: clubId, fixtures, standings, news });
+        const guest = loadGuestState();
+        if (guest) {
+          guest.fixtures = fixtures;
+          guest.standings = standings;
+          (guest as any).news = news;
+          saveGuestState(guest);
+        }
+      },
+
       advanceMatchday: () => {
         const state = get();
-        const nextMatchday = (state.game_state?.current_matchday || 1) + 1;
-        set({
-          game_state: {
-            ...state.game_state!,
-            current_matchday: nextMatchday,
-            updated_at: new Date().toISOString(),
-          } as GameState,
-        });
+        const season = state.game_state?.current_season || 1;
+        const currentMatchday = state.game_state?.current_matchday || 1;
+        const activeClub = state.clubs.find((c) => c.id === state.activeClubId);
+        const leagueId = activeClub?.league_id;
+
+        // Simulate all scheduled fixtures in the active league for current matchday
+        let fixtures = [...state.fixtures];
+        let standings = [...state.standings];
+        let news = [...(state.news || [])];
+        const toPlay = fixtures.filter((f) => f.status === 'scheduled' && f.matchday === currentMatchday && (!leagueId || f.league_id === leagueId));
+
+        for (const fx of toPlay) {
+          const homeClub = state.clubs.find((c) => c.id === fx.home_club_id);
+          const awayClub = state.clubs.find((c) => c.id === fx.away_club_id);
+          if (!homeClub || !awayClub) continue;
+          const homePlayers = state.players.filter((p) => p.club_id === homeClub.id);
+          const awayPlayers = state.players.filter((p) => p.club_id === awayClub.id);
+          const homeStr = (homePlayers.reduce((s, p) => s + p.current_ability, 0) / Math.max(1, homePlayers.length)) + (homeClub.reputation / 20);
+          const awayStr = (awayPlayers.reduce((s, p) => s + p.current_ability, 0) / Math.max(1, awayPlayers.length)) + (awayClub.reputation / 20);
+          const diff = homeStr - awayStr;
+          let homeScore = Math.max(0, Math.round((Math.random() * 2.2) + (diff > 2 ? 1 : 0)));
+          let awayScore = Math.max(0, Math.round((Math.random() * 1.8) + (diff < -2 ? 1 : 0)));
+          if (Math.random() < 0.12) { homeScore = Math.max(homeScore, awayScore + 1); }
+          if (Math.random() < 0.10) { awayScore = Math.max(awayScore, homeScore); }
+
+          fixtures = fixtures.map((f) => f.id === fx.id ? { ...f, home_score: homeScore, away_score: awayScore, status: 'completed', updated_at: new Date().toISOString() } : f);
+
+          const update = (clubId: string, gf: number, ga: number) => {
+            let s = standings.find((st) => st.club_id === clubId && st.league_id === fx.league_id && st.season === season);
+            if (!s) {
+              s = { id: `st_${fx.league_id}_${season}_${clubId}`, league_id: fx.league_id!, club_id: clubId, season, played:0,won:0,drawn:0,lost:0,gf:0,ga:0,gd:0,points:0, position:0, updated_at:new Date().toISOString() };
+              standings.push(s);
+            }
+            s.played += 1; s.gf += gf; s.ga += ga; s.gd = s.gf - s.ga;
+            if (gf > ga) { s.won += 1; s.points += 3; }
+            else if (gf === ga) { s.drawn += 1; s.points += 1; }
+            else { s.lost += 1; }
+          };
+          update(fx.home_club_id!, homeScore, awayScore);
+          update(fx.away_club_id!, awayScore, homeScore);
+
+          if (Math.abs(homeScore - awayScore) >= 3) {
+            const winner = homeScore > awayScore ? homeClub.name : awayClub.name;
+            const loser = homeScore > awayScore ? awayClub.name : homeClub.name;
+            news.unshift(makeNews('match', `Big result: ${winner} dominate ${loser}`, `${homeClub.name} ${homeScore}-${awayScore} ${awayClub.name}. Fans are buzzing after a statement performance.`));
+          }
+        }
+
+        // random world news
+        const randomClub = state.clubs[Math.floor(Math.random() * Math.max(1, state.clubs.length))];
+        const randomPlayer = state.players[Math.floor(Math.random() * Math.max(1, state.players.length))];
+        const extra = [
+          makeNews('transfer', `Transfer rumour: ${randomPlayer?.name || 'Star player'} attracting interest`, `${randomClub?.name || 'A top club'} is monitoring the situation ahead of a possible bid.`),
+          makeNews('offpitch', `${randomPlayer?.name || 'A player'} makes headlines off the pitch`, `Media reports highlight off-pitch drama that could affect morale and selection.`),
+          makeNews('manager', `Pressure builds on manager at ${randomClub?.name || 'a club'}`, `Board members are unhappy with recent form; a coaching change could happen soon.`),
+        ];
+        news = [...news, ...extra].slice(0, 40);
+
+        // recompute positions per league
+        const leagueIds = Array.from(new Set(standings.map((s) => s.league_id)));
+        for (const lid of leagueIds) {
+          const table = standings.filter((s) => s.league_id === lid && s.season === season)
+            .sort((a,b) => b.points - a.points || b.gd - a.gd || b.gf - a.gf);
+          table.forEach((row, idx) => { row.position = idx + 1; });
+        }
+
+        const nextMatchday = currentMatchday + 1;
+        const newGameState = {
+          ...state.game_state!,
+          current_matchday: nextMatchday,
+          updated_at: new Date().toISOString(),
+        } as GameState;
+
+        set({ fixtures, standings, news, game_state: newGameState });
 
         const guest = loadGuestState();
-        if (guest && guest.game_state) {
-          guest.game_state.current_matchday = nextMatchday;
-          guest.game_state.updated_at = new Date().toISOString();
+        if (guest) {
+          guest.fixtures = fixtures;
+          guest.standings = standings;
+          (guest as any).news = news;
+          guest.game_state = newGameState as any;
           saveGuestState(guest);
         }
       },
@@ -341,6 +545,7 @@ export const useGameStore = create<GameStore>()(
           managers: [],
           tactics: [],
           transfers: [],
+          news: [],
           game_state: null,
           activeClubId: null,
           userId: null,
@@ -360,6 +565,7 @@ export const useGameStore = create<GameStore>()(
         standings: state.standings,
         tactics: state.tactics,
         transfers: state.transfers,
+        news: state.news,
         game_state: state.game_state,
         activeClubId: state.activeClubId,
       }),
