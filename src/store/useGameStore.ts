@@ -129,6 +129,7 @@ interface GameStore {
   game_state: GameState | null;
   coach: CoachProfile | null;
   stadiums: Stadium[];
+  staff: any[];
 
   // UI
   activeClubId: string | null;
@@ -153,6 +154,9 @@ interface GameStore {
   hireCoach: (name: string) => void;
   fireCoach: () => void;
   buildCustomStadium: (name: string, capacity: number, seatColor: string, pitchColor: string) => void;
+  hireStaff: (role: string, name: string) => void;
+  fireStaff: (id: string) => void;
+  respondToTransfer: (transferId: string, action: 'accept' | 'reject' | 'counter', counterFee?: number) => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -172,6 +176,7 @@ export const useGameStore = create<GameStore>()(
       game_state: null,
       coach: null,
       stadiums: STADIUM_TEMPLATES,
+      staff: [],
       activeClubId: null,
       userId: null,
       isGuest: true,
@@ -195,6 +200,7 @@ export const useGameStore = create<GameStore>()(
               news: (guest as any).news || [],
               coach: (guest as any).coach || null,
               stadiums: ((guest as any).stadiums && (guest as any).stadiums.length > 0) ? (guest as any).stadiums : STADIUM_TEMPLATES,
+              staff: (guest as any).staff || [],
               userId: userId || null,
               isGuest: !userId,
               isLoading: false,
@@ -256,11 +262,17 @@ export const useGameStore = create<GameStore>()(
             beard: 'stubble',
           };
 
+          const defaultStaff = [
+            { id: 's1', role: 'Assistant Coach', name: 'Alex Morgan', rating: 68, salary: 15000 },
+            { id: 's2', role: 'Scout', name: 'Rui Silva', rating: 70, salary: 12000 },
+            { id: 's3', role: 'Fitness Coach', name: 'Marta Klein', rating: 66, salary: 10000 },
+          ];
           set({
             ...initialState,
             news: starterNews,
             coach: defaultCoach,
             stadiums: STADIUM_TEMPLATES,
+            staff: defaultStaff,
             nations: world.nations,
             leagues: world.leagues,
             activeClubId,
@@ -269,7 +281,7 @@ export const useGameStore = create<GameStore>()(
             isLoading: false,
           });
 
-          saveGuestState({ ...initialState, ...( { news: starterNews, coach: defaultCoach } as any ) });
+          saveGuestState({ ...initialState, ...( { news: starterNews, coach: defaultCoach, staff: defaultStaff } as any ) });
         } catch (e: any) {
           set({ isLoading: false, error: e.message || 'Failed to initialize game' });
         }
@@ -575,6 +587,62 @@ export const useGameStore = create<GameStore>()(
         if (guest) { guest.clubs = clubs as any; (guest as any).news = news; (guest as any).stadiums = stadiums; saveGuestState(guest); }
       },
 
+      hireStaff: (role: string, name: string) => {
+        const state = get();
+        const staff = [{ id: `staff_${Date.now()}`, role, name: name || role, rating: 60 + Math.floor(Math.random()*25), salary: 8000 + Math.floor(Math.random()*12000) }, ...(state.staff || [])];
+        const news = [makeNews('staff', `${role} hired: ${name || role}`, `${name || role} joined your backroom staff as ${role}.`), ...(state.news || [])].slice(0,40);
+        set({ staff, news });
+        const guest = loadGuestState();
+        if (guest) { (guest as any).staff = staff; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      fireStaff: (id: string) => {
+        const state = get();
+        const target = (state.staff || []).find((s:any) => s.id === id);
+        const staff = (state.staff || []).filter((s:any) => s.id !== id);
+        const news = [makeNews('staff', `Staff departed: ${target?.name || 'Staff member'}`, `${target?.name || 'A staff member'} left the club.`), ...(state.news || [])].slice(0,40);
+        set({ staff, news });
+        const guest = loadGuestState();
+        if (guest) { (guest as any).staff = staff; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      respondToTransfer: (transferId: string, action: 'accept' | 'reject' | 'counter', counterFee?: number) => {
+        const state = get();
+        const tr = state.transfers.find((t:any) => t.id === transferId);
+        if (!tr) return;
+        let transfers = [...state.transfers];
+        let players = [...state.players];
+        let clubs = [...state.clubs];
+        let news = [...(state.news || [])];
+        const player = players.find((p) => p.id === tr.player_id);
+        const buyingClub = clubs.find((c) => c.id === tr.to_club_id);
+        const sellingClub = clubs.find((c) => c.id === tr.from_club_id);
+
+        if (action === 'counter') {
+          const fee = counterFee || Math.round((tr.fee || 0) * 1.15);
+          transfers = transfers.map((t:any) => t.id === transferId ? { ...t, fee, status: 'pending', message: `Counter-offer: €${(fee/1e6).toFixed(1)}M` } : t);
+          news = [makeNews('transfer', `Counter-offer for ${player?.name || 'player'}`, `${sellingClub?.name || 'Selling club'} asked for €${(fee/1e6).toFixed(1)}M.`), ...news].slice(0,40);
+        } else if (action === 'accept') {
+          const fee = tr.fee || 0;
+          if (buyingClub && buyingClub.transfer_budget < fee) { set({ error: 'Buying club cannot afford this deal.' }); return; }
+          transfers = transfers.map((t:any) => t.id === transferId ? { ...t, status: 'completed', resolved_at: new Date().toISOString() } : t);
+          players = players.map((p) => p.id === tr.player_id ? { ...p, club_id: tr.to_club_id, morale: Math.min(100,(p.morale||50)+5) } : p);
+          clubs = clubs.map((c) => {
+            if (c.id === tr.to_club_id) return { ...c, transfer_budget: c.transfer_budget - fee };
+            if (c.id === tr.from_club_id) return { ...c, transfer_budget: c.transfer_budget + fee };
+            return c;
+          });
+          news = [makeNews('transfer', `Deal agreed: ${player?.name || 'player'}`, `${player?.name || 'Player'} moves to ${buyingClub?.name || 'new club'} for €${(fee/1e6).toFixed(1)}M.`), ...news].slice(0,40);
+        } else {
+          transfers = transfers.map((t:any) => t.id === transferId ? { ...t, status: 'rejected', resolved_at: new Date().toISOString() } : t);
+          news = [makeNews('transfer', `Negotiation ended: ${player?.name || 'player'}`, `Talks ended without agreement.`), ...news].slice(0,40);
+        }
+
+        set({ transfers, players, clubs, news, error: null });
+        const guest = loadGuestState();
+        if (guest) { guest.transfers = transfers; guest.players = players; guest.clubs = clubs as any; (guest as any).news = news; saveGuestState(guest); }
+      },
+
       upgradeStadium: (stadiumId: string) => {
         const state = get();
         const club = state.clubs.find((c) => c.id === state.activeClubId);
@@ -696,6 +764,7 @@ export const useGameStore = create<GameStore>()(
           game_state: null,
           coach: null,
           stadiums: STADIUM_TEMPLATES,
+          staff: [],
           activeClubId: null,
           userId: null,
           isGuest: true,
@@ -718,6 +787,7 @@ export const useGameStore = create<GameStore>()(
         game_state: state.game_state,
         activeClubId: state.activeClubId,
         coach: state.coach,
+        staff: state.staff,
       }),
     }
   )

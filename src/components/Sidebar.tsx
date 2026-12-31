@@ -4,20 +4,22 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import {
-  Mail, Users, Layout, Timer, Globe, Shield, DollarSign, LogOut, Menu, ChevronLeft, Play, Clock, Globe as GlobeIcon
+  Mail, Users, Layout, Timer, Globe, Shield, DollarSign, LogOut, Menu, ChevronLeft, Play, Clock, Globe as GlobeIcon, UserCog
 } from 'lucide-react';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { Language } from '@/lib/translations';
 
 const navItems = [
-  { key: 'nav.inbox' as const, href: '/dashboard', icon: Mail },
-  { key: 'nav.squad' as const, href: '/squad', icon: Users },
-  { key: 'nav.tactics' as const, href: '/tactics', icon: Layout },
-  { key: 'nav.training' as const, href: '/training', icon: Play },
-  { key: 'nav.transfers' as const, href: '/transfers', icon: Globe },
-  { key: 'nav.leagues' as const, href: '/leagues', icon: Shield },
-  { key: 'nav.finances' as const, href: '/finances', icon: DollarSign },
-  { key: 'nav.matchday' as const, href: '/matchday', icon: Clock },
+  { key: 'nav.inbox' as const, href: '/dashboard', icon: Mail, label: 'Dashboard' },
+  { key: 'nav.squad' as const, href: '/squad', icon: Users, label: 'Squad' },
+  { key: 'nav.tactics' as const, href: '/tactics', icon: Layout, label: 'Tactics' },
+  { key: 'nav.training' as const, href: '/training', icon: Play, label: 'Training' },
+  { key: 'nav.transfers' as const, href: '/transfers', icon: Globe, label: 'Transfers' },
+  { key: 'nav.inbox' as const, href: '/inbox', icon: Mail, label: 'Inbox' },
+  { key: 'nav.tactics' as const, href: '/coaching', icon: UserCog, label: 'Coaching' },
+  { key: 'nav.leagues' as const, href: '/leagues', icon: Shield, label: 'Leagues' },
+  { key: 'nav.finances' as const, href: '/finances', icon: DollarSign, label: 'Finances' },
+  { key: 'nav.matchday' as const, href: '/matchday', icon: Clock, label: 'Matchday' },
 ];
 
 export function Sidebar({ userId }: { userId?: string | null }) {
@@ -72,7 +74,7 @@ export function Sidebar({ userId }: { userId?: string | null }) {
               }`}
             >
               <Icon className="w-5 h-5" />
-              {!collapsed && <span>{t(item.key)}</span>}
+              {!collapsed && <span>{item.label || t(item.key)}</span>}
             </Link>
           );
         })}
