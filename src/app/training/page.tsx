@@ -19,7 +19,7 @@ const TRAINING_FOCUS = [
 ];
 
 export default function TrainingPage() {
-  const { clubs, activeClubId, players } = useGameStore();
+  const { clubs, activeClubId, players, applyTraining } = useGameStore();
   const { t } = useTranslation()!;
   const club = activeClubId ? clubs.find((c) => c.id === activeClubId) : clubs[0];
   const [focus, setFocus] = useState<'fitness' | 'attacking' | 'defending' | 'tactical'>('fitness');
@@ -27,30 +27,7 @@ export default function TrainingPage() {
   const clubPlayers = club ? players.filter((p) => p.club_id === club.id) : [];
 
   const handleTrain = () => {
-    const updatedPlayers = clubPlayers.map((p) => {
-      let ca = p.current_ability;
-      if (focus === 'fitness') {
-        p.fitness = Math.min(100, p.fitness + 5);
-      } else if (focus === 'attacking') {
-        ca = Math.min(100, ca + 1);
-        p.shooting = Math.min(100, p.shooting + 1);
-        p.dribbling = Math.min(100, p.dribbling + 1);
-      } else if (focus === 'defending') {
-        ca = Math.min(100, ca + 1);
-        p.defending = Math.min(100, p.defending + 1);
-        p.physical = Math.min(100, p.physical + 1);
-      } else if (focus === 'tactical') {
-        ca = Math.min(100, ca + 1);
-        p.passing = Math.min(100, p.passing + 1);
-        p.tactical_iq = Math.min(100, p.tactical_iq + 1);
-      }
-      p.fitness = Math.max(1, p.fitness - 2);
-      return { ...p, current_ability: ca };
-    });
-
-    const guest = JSON.parse(localStorage.getItem('soccer_manager_guest_v1') || '{}');
-    guest.players = updatedPlayers;
-    localStorage.setItem('soccer_manager_guest_v1', JSON.stringify(guest));
+    applyTraining(focus);
   };
 
   return (

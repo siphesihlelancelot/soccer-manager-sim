@@ -157,6 +157,7 @@ interface GameStore {
   hireStaff: (role: string, name: string) => void;
   fireStaff: (id: string) => void;
   respondToTransfer: (transferId: string, action: 'accept' | 'reject' | 'counter', counterFee?: number) => void;
+  applyTraining: (focus: 'fitness'|'attacking'|'defending'|'tactical') => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -604,6 +605,27 @@ export const useGameStore = create<GameStore>()(
         set({ staff, news });
         const guest = loadGuestState();
         if (guest) { (guest as any).staff = staff; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      applyTraining: (focus) => {
+        const state = get();
+        const clubId = state.activeClubId;
+        if (!clubId) return;
+        const players = state.players.map((p) => {
+          if (p.club_id !== clubId) return p;
+          const np = { ...p };
+          if (focus === 'fitness') np.fitness = Math.min(100, (np.fitness || 70) + 6);
+          if (focus === 'attacking') { np.shooting = Math.min(100, np.shooting + 1); np.dribbling = Math.min(100, np.dribbling + 1); }
+          if (focus === 'defending') { np.defending = Math.min(100, np.defending + 1); np.physical = Math.min(100, np.physical + 1); }
+          if (focus === 'tactical') { np.passing = Math.min(100, np.passing + 1); np.tactical_iq = Math.min(100, np.tactical_iq + 1); }
+          np.morale = Math.min(100, (np.morale || 50) + 1);
+          np.fitness = Math.max(1, (np.fitness || 70) - 2);
+          return np;
+        });
+        const news = [makeNews('training', 'Training session completed', `The squad completed a ${focus} training session.`), ...(state.news||[])].slice(0,40);
+        set({ players, news });
+        const guest = loadGuestState();
+        if (guest) { guest.players = players; (guest as any).news = news; saveGuestState(guest); }
       },
 
       respondToTransfer: (transferId: string, action: 'accept' | 'reject' | 'counter', counterFee?: number) => {
