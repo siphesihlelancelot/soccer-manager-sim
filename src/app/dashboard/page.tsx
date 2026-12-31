@@ -67,6 +67,10 @@ export default function DashboardPage() {
       <div className="flex flex-col items-center justify-center min-h-[400px] text-slate-400">
         <Users className="w-12 h-12 mb-4 opacity-50" />
         <h2 className="text-xl font-semibold">{t('ui.no_club')}</h2>
+        <p className="text-sm text-slate-500 mt-2 mb-4">Click below to generate the game world.</p>
+        <Button onClick={() => initGame()} variant="primary">
+          Load Game World
+        </Button>
       </div>
     );
   }
