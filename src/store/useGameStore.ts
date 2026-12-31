@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import {
   Club,
+  CoachProfile,
   Fixture,
   GameState,
   GuestState,
@@ -15,10 +16,12 @@ import {
   Manager,
   Nation,
   Player,
+  Stadium,
   Transfer,
 } from '@/types/game';
 import { loadGuestState, saveGuestState, clearGuestState } from '@/lib/supabase';
 import { buildWorldState } from '@/lib/worldGenerator';
+import { STADIUM_TEMPLATES, getDefaultStadiumForClub } from '@/lib/stadiums';
 
 function shuffle<T>(arr: T[], seed = 1): T[] {
   const a = [...arr];
@@ -124,6 +127,8 @@ interface GameStore {
   transfers: Transfer[];
   news: any[];
   game_state: GameState | null;
+  coach: CoachProfile | null;
+  stadiums: Stadium[];
 
   // UI
   activeClubId: string | null;
@@ -143,6 +148,8 @@ interface GameStore {
   advanceMatchday: () => void;
   resetGame: () => void;
   chooseClub: (clubId: string) => void;
+  setCoach: (coach: CoachProfile) => void;
+  upgradeStadium: (stadiumId: string) => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -160,6 +167,8 @@ export const useGameStore = create<GameStore>()(
       transfers: [],
       news: [],
       game_state: null,
+      coach: null,
+      stadiums: STADIUM_TEMPLATES,
       activeClubId: null,
       userId: null,
       isGuest: true,
@@ -181,6 +190,8 @@ export const useGameStore = create<GameStore>()(
               nations: world.nations,
               leagues: world.leagues,
               news: (guest as any).news || [],
+              coach: (guest as any).coach || null,
+              stadiums: STADIUM_TEMPLATES,
               userId: userId || null,
               isGuest: !userId,
               isLoading: false,
@@ -230,9 +241,23 @@ export const useGameStore = create<GameStore>()(
             managers: [],
           };
 
+          const defaultCoach: CoachProfile = {
+            name: 'New Manager',
+            age: 35,
+            nationality: 'International',
+            avatar_seed: 'coach_default',
+            skin: '#c68642',
+            hair: '#2b1f14',
+            hair_style: 'short',
+            outfit: '#0f766e',
+            beard: 'stubble',
+          };
+
           set({
             ...initialState,
             news: starterNews,
+            coach: defaultCoach,
+            stadiums: STADIUM_TEMPLATES,
             nations: world.nations,
             leagues: world.leagues,
             activeClubId,
@@ -241,7 +266,7 @@ export const useGameStore = create<GameStore>()(
             isLoading: false,
           });
 
-          saveGuestState({ ...initialState, ...( { news: starterNews } as any ) });
+          saveGuestState({ ...initialState, ...( { news: starterNews, coach: defaultCoach } as any ) });
         } catch (e: any) {
           set({ isLoading: false, error: e.message || 'Failed to initialize game' });
         }
@@ -417,11 +442,18 @@ export const useGameStore = create<GameStore>()(
         let fixtures = [...state.fixtures];
         let standings = [...state.standings];
         let news = [...(state.news || [])];
+        let clubs = [...state.clubs];
+
+        // assign default stadium if missing
+        if (!club.stadium_id) {
+          const st = getDefaultStadiumForClub(club.id, club.tier || 3);
+          clubs = clubs.map((c) => c.id === club.id ? { ...c, stadium_id: st.id, stadium_name: st.name, stadium_capacity: st.capacity } : c);
+        }
 
         const season = state.game_state?.current_season || 1;
         const leagueId = club.league_id;
         if (leagueId) {
-          const leagueClubs = state.clubs.filter((c) => c.league_id === leagueId);
+          const leagueClubs = clubs.filter((c) => c.league_id === leagueId);
           const hasFixtures = fixtures.some((f) => f.league_id === leagueId && f.season === season);
           if (!hasFixtures && leagueClubs.length >= 2) {
             const newFixtures = generateRoundRobinFixtures(leagueClubs, leagueId, season);
@@ -429,21 +461,47 @@ export const useGameStore = create<GameStore>()(
             const newStandings = buildInitialStandings(leagueClubs, leagueId, season);
             standings = [...standings.filter((s) => !(s.league_id === leagueId && s.season === season)), ...newStandings];
             news = [
-              makeNews('club', `You are now manager of ${club.name}`, `The board welcomes you. Your goal: compete in the league and build a winning squad.`),
+              makeNews('club', `You are now manager of ${club.name}`, `The board welcomes you. Start in the lower division and work your way up.`),
               makeNews('league', 'Season fixtures released', `${leagueClubs.length} clubs will battle this season. Matchday 1 is ready.`),
+              makeNews('manager', 'New coach appointed', `${state.coach?.name || 'A new manager'} has taken charge at ${club.name}.`),
               ...news,
-            ].slice(0, 30);
+            ].slice(0, 40);
           }
         }
 
-        set({ activeClubId: clubId, fixtures, standings, news });
+        set({ activeClubId: clubId, fixtures, standings, news, clubs });
         const guest = loadGuestState();
         if (guest) {
           guest.fixtures = fixtures;
           guest.standings = standings;
+          guest.clubs = clubs as any;
           (guest as any).news = news;
           saveGuestState(guest);
         }
+      },
+
+      setCoach: (coach: CoachProfile) => {
+        const state = get();
+        const news = [makeNews('manager', `Coach profile updated: ${coach.name}`, `The manager's profile and appearance were updated.`), ...(state.news || [])].slice(0, 40);
+        set({ coach, news });
+        const guest = loadGuestState();
+        if (guest) { (guest as any).coach = coach; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      upgradeStadium: (stadiumId: string) => {
+        const state = get();
+        const club = state.clubs.find((c) => c.id === state.activeClubId);
+        const stadium = state.stadiums.find((s) => s.id === stadiumId);
+        if (!club || !stadium) return;
+        if (club.transfer_budget < stadium.cost) {
+          set({ error: 'Not enough transfer budget to build this stadium.' });
+          return;
+        }
+        const clubs = state.clubs.map((c) => c.id === club.id ? { ...c, transfer_budget: c.transfer_budget - stadium.cost, stadium_id: stadium.id, stadium_name: stadium.name, stadium_capacity: stadium.capacity } : c);
+        const news = [makeNews('stadium', `${club.name} unveil ${stadium.name}`, `New stadium project completed. Capacity: ${stadium.capacity.toLocaleString()}.`), ...(state.news || [])].slice(0,40);
+        set({ clubs, news, error: null });
+        const guest = loadGuestState();
+        if (guest) { guest.clubs = clubs as any; (guest as any).news = news; saveGuestState(guest); }
       },
 
       advanceMatchday: () => {
@@ -465,8 +523,10 @@ export const useGameStore = create<GameStore>()(
           if (!homeClub || !awayClub) continue;
           const homePlayers = state.players.filter((p) => p.club_id === homeClub.id);
           const awayPlayers = state.players.filter((p) => p.club_id === awayClub.id);
-          const homeStr = (homePlayers.reduce((s, p) => s + p.current_ability, 0) / Math.max(1, homePlayers.length)) + (homeClub.reputation / 20);
-          const awayStr = (awayPlayers.reduce((s, p) => s + p.current_ability, 0) / Math.max(1, awayPlayers.length)) + (awayClub.reputation / 20);
+          const homeMorale = homePlayers.reduce((s, p) => s + (p.morale || 50), 0) / Math.max(1, homePlayers.length);
+          const awayMorale = awayPlayers.reduce((s, p) => s + (p.morale || 50), 0) / Math.max(1, awayPlayers.length);
+          const homeStr = (homePlayers.reduce((s, p) => s + p.current_ability, 0) / Math.max(1, homePlayers.length)) + (homeClub.reputation / 20) + ((homeMorale - 50) / 20);
+          const awayStr = (awayPlayers.reduce((s, p) => s + p.current_ability, 0) / Math.max(1, awayPlayers.length)) + (awayClub.reputation / 20) + ((awayMorale - 50) / 20);
           const diff = homeStr - awayStr;
           let homeScore = Math.max(0, Math.round((Math.random() * 2.2) + (diff > 2 ? 1 : 0)));
           let awayScore = Math.max(0, Math.round((Math.random() * 1.8) + (diff < -2 ? 1 : 0)));
@@ -547,6 +607,8 @@ export const useGameStore = create<GameStore>()(
           transfers: [],
           news: [],
           game_state: null,
+          coach: null,
+          stadiums: STADIUM_TEMPLATES,
           activeClubId: null,
           userId: null,
           isGuest: true,
@@ -568,6 +630,7 @@ export const useGameStore = create<GameStore>()(
         news: state.news,
         game_state: state.game_state,
         activeClubId: state.activeClubId,
+        coach: state.coach,
       }),
     }
   )

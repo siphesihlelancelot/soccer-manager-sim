@@ -31,13 +31,12 @@ export default function MatchdayPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <div className="rounded-xl overflow-hidden border border-slate-800 relative">
+        <div className="h-40 bg-cover bg-center" style={{backgroundImage:'url(https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1600&q=60)'}} />
+        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/40 to-transparent" />
+        <div className="absolute inset-0 p-6 flex flex-col justify-end">
           <h1 className="text-2xl font-bold text-white">{t('matchday.title')}</h1>
-          <p className="text-slate-400">{t('matchday.watch_matches')}</p>
-        </div>
-        <div className="flex gap-2">
-          <RefreshCw className="w-5 h-5 text-slate-400" />
+          <p className="text-slate-200">{t('matchday.watch_matches')} • TV stadium view</p>
         </div>
       </div>
 

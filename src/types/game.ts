@@ -37,6 +37,30 @@ export interface League {
   created_at?: string;
 }
 
+export interface Stadium {
+  id: string;
+  name: string;
+  capacity: number;
+  style: 'classic' | 'modern' | 'dome' | 'ultra' | 'community';
+  pitch_color: string;
+  seat_color: string;
+  roof_color: string;
+  tier: number;
+  cost: number;
+}
+
+export interface CoachProfile {
+  name: string;
+  age: number;
+  nationality: string;
+  avatar_seed: string;
+  skin: string;
+  hair: string;
+  hair_style: 'short' | 'fade' | 'afro' | 'bald' | 'long';
+  outfit: string;
+  beard: 'none' | 'beard' | 'stubble' | 'mustache';
+}
+
 export interface Club {
   id: string;
   name: string;
@@ -52,6 +76,8 @@ export interface Club {
   fan_confidence: number;
   kit_primary: string;
   kit_secondary: string;
+  stadium_id?: string | null;
+  stadium_name?: string | null;
   created_at: string;
 }
 
@@ -253,6 +279,14 @@ export interface MatchResult {
 // Guest Mode (localStorage) State
 // ----------------------------------------------------------------------------
 
+export interface NewsItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  date: string;
+}
+
 export interface GuestState {
   version: number;
   clubs: Club[];
@@ -263,4 +297,7 @@ export interface GuestState {
   transfers: Transfer[];
   game_state: GameState | null;
   managers: Manager[];
+  news?: NewsItem[];
+  coach?: CoachProfile;
+  custom_stadiums?: Stadium[];
 }
