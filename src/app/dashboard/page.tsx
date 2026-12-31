@@ -16,7 +16,7 @@ export default function DashboardPage() {
   const {
     clubs, players, fixtures, standings, game_state, activeClubId, setActiveClub,
     initGame, chooseClub, advanceMatchday, isLoading, error, news, leagues, nations,
-    coach, stadiums, setCoach, upgradeStadium,
+    coach, stadiums, setCoach, upgradeStadium, hireCoach, fireCoach, buildCustomStadium,
   } = useGameStore();
   const { t } = useTranslation()!;
 
@@ -28,6 +28,10 @@ export default function DashboardPage() {
   const [coachHair, setCoachHair] = useState('#2b1f14');
   const [coachOutfit, setCoachOutfit] = useState('#0f766e');
   const [coachStyle, setCoachStyle] = useState<'short'|'fade'|'afro'|'bald'|'long'>('short');
+  const [stadiumName, setStadiumName] = useState('');
+  const [stadiumCapacity, setStadiumCapacity] = useState('25000');
+  const [stadiumSeatColor, setStadiumSeatColor] = useState('#1d4ed8');
+  const [stadiumPitchColor, setStadiumPitchColor] = useState('#2f8f4e');
 
   useEffect(() => { if (!clubs || clubs.length === 0) initGame(); }, [clubs, initGame]);
   useEffect(() => { if (coach) { setCoachName(coach.name); setCoachSkin(coach.skin); setCoachHair(coach.hair); setCoachOutfit(coach.outfit); setCoachStyle(coach.hair_style); } }, [coach]);
@@ -201,6 +205,19 @@ export default function DashboardPage() {
         </Card>
 
         <Card padding="md">
+          <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><Building2 className="w-4 h-4" /> Build Custom Stadium</h3>
+          <div className="space-y-2">
+            <input className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white" value={stadiumName} onChange={(e)=>setStadiumName(e.target.value)} placeholder="Stadium name" />
+            <input className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white" value={stadiumCapacity} onChange={(e)=>setStadiumCapacity(e.target.value)} type="number" placeholder="Capacity" />
+            <div className="flex items-center gap-3 text-xs text-slate-300"><label>Seats</label><input type="color" value={stadiumSeatColor} onChange={(e)=>setStadiumSeatColor(e.target.value)} /><label>Pitch</label><input type="color" value={stadiumPitchColor} onChange={(e)=>setStadiumPitchColor(e.target.value)} /></div>
+            <Button variant="primary" className="w-full py-2 text-xs" onClick={()=>buildCustomStadium(stadiumName || `${club.name} Arena`, parseInt(stadiumCapacity||'0',10), stadiumSeatColor, stadiumPitchColor)}>Build Custom Stadium</Button>
+            <div className="text-[11px] text-slate-500">Cost = capacity × €3,000 (deducted from transfer budget).</div>
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card padding="md">
           <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><Newspaper className="w-4 h-4" /> News</h3>
           <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
             {(news || []).slice(0, 8).map((n: any) => (
@@ -223,8 +240,13 @@ export default function DashboardPage() {
             <option value="short">Short hair</option><option value="fade">Fade</option><option value="afro">Afro</option><option value="long">Long hair</option><option value="bald">Bald</option>
           </select>
           <div className="flex items-center gap-3 text-xs text-slate-300"><label>Skin</label><input type="color" value={coachSkin} onChange={(e)=>setCoachSkin(e.target.value)} /><label>Hair</label><input type="color" value={coachHair} onChange={(e)=>setCoachHair(e.target.value)} /><label>Outfit</label><input type="color" value={coachOutfit} onChange={(e)=>setCoachOutfit(e.target.value)} /></div>
-          <Button variant="primary" className="py-2 text-xs" onClick={()=>setCoach({ name: coachName || 'Manager', age: coach?.age || 35, nationality: coach?.nationality || 'International', avatar_seed: coachName || 'coach', skin: coachSkin, hair: coachHair, hair_style: coachStyle, outfit: coachOutfit, beard: coach?.beard || 'stubble' })}>Save Coach</Button>
+          <div className="flex gap-2">
+            <Button variant="primary" className="py-2 text-xs flex-1" onClick={()=>setCoach({ name: coachName || 'Manager', age: coach?.age || 35, nationality: coach?.nationality || 'International', avatar_seed: coachName || 'coach', skin: coachSkin, hair: coachHair, hair_style: coachStyle, outfit: coachOutfit, beard: coach?.beard || 'stubble' })}>Save Coach</Button>
+            <Button variant="secondary" className="py-2 text-xs" onClick={()=>hireCoach(coachName || 'New Coach')}>Hire</Button>
+            <Button variant="danger" className="py-2 text-xs" onClick={()=>fireCoach()}>Fire</Button>
+          </div>
         </div>
+        <p className="text-xs text-slate-500 mt-2">Hire/Fire creates news events and updates your manager profile (local career mode).</p>
       </Card>
 
       <Card padding="md">

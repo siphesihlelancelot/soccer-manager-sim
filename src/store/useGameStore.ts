@@ -150,6 +150,9 @@ interface GameStore {
   chooseClub: (clubId: string) => void;
   setCoach: (coach: CoachProfile) => void;
   upgradeStadium: (stadiumId: string) => void;
+  hireCoach: (name: string) => void;
+  fireCoach: () => void;
+  buildCustomStadium: (name: string, capacity: number, seatColor: string, pitchColor: string) => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -191,7 +194,7 @@ export const useGameStore = create<GameStore>()(
               leagues: world.leagues,
               news: (guest as any).news || [],
               coach: (guest as any).coach || null,
-              stadiums: STADIUM_TEMPLATES,
+              stadiums: ((guest as any).stadiums && (guest as any).stadiums.length > 0) ? (guest as any).stadiums : STADIUM_TEMPLATES,
               userId: userId || null,
               isGuest: !userId,
               isLoading: false,
@@ -404,32 +407,60 @@ export const useGameStore = create<GameStore>()(
       submitTransferBid: (player_id, to_club_id, fee, message) => {
         const state = get();
         const player = state.players.find((p) => p.id === player_id);
-        const fromClub = state.clubs.find((c) => c.id === state.activeClubId);
-        if (!player || !fromClub) return;
-        if (fromClub.transfer_budget < fee) {
+        const buyingClub = state.clubs.find((c) => c.id === state.activeClubId);
+        const sellingClub = state.clubs.find((c) => c.id === player?.club_id);
+        if (!player || !buyingClub) return;
+        if (buyingClub.transfer_budget < fee) {
           set({ error: 'Insufficient transfer budget' });
           return;
         }
 
+        const value = player.market_value || 1000000;
+        const ratio = fee / Math.max(1, value);
+        const reputationGap = (buyingClub.reputation - (sellingClub?.reputation || 50)) / 100;
+        const acceptChance = Math.min(0.95, Math.max(0.05, 0.25 + (ratio - 0.8) * 0.8 + reputationGap));
+        const accepted = Math.random() < acceptChance;
+
+        let transfers = [...state.transfers];
+        let players = [...state.players];
+        let clubs = [...state.clubs];
+        let news = [...(state.news || [])];
+
         const transfer: Transfer = {
-          id: `tr_${Date.now()}`,
+          id: `tr_${Date.now()}_${Math.random().toString(36).slice(2,6)}`,
           player_id,
           from_club_id: player.club_id,
           to_club_id,
           fee,
-          status: 'pending',
+          status: accepted ? 'completed' : 'rejected',
           offered_by_profile_id: state.userId || 'guest',
           message,
           transfer_window: 'summer',
           created_at: new Date().toISOString(),
+          resolved_at: new Date().toISOString(),
         };
+        transfers = [transfer, ...transfers].slice(0, 50);
 
-        const newTransfers = [...state.transfers, transfer];
-        set({ transfers: newTransfers, error: null });
+        if (accepted) {
+          players = players.map((p) => p.id === player_id ? { ...p, club_id: to_club_id, morale: Math.min(100, (p.morale || 50) + 8) } : p);
+          clubs = clubs.map((c) => {
+            if (c.id === buyingClub.id) return { ...c, transfer_budget: c.transfer_budget - fee };
+            if (sellingClub && c.id === sellingClub.id) return { ...c, transfer_budget: c.transfer_budget + fee };
+            return c;
+          });
+          news = [makeNews('transfer', `Transfer completed: ${player.name}`, `${buyingClub.name} signed ${player.name} from ${sellingClub?.name || 'another club'} for €${(fee/1e6).toFixed(1)}M.`), ...news].slice(0,40);
+        } else {
+          const reason = ratio < 0.85 ? 'The offer was below market value.' : 'The selling club rejected the deal.';
+          news = [makeNews('transfer', `Bid rejected for ${player.name}`, `${sellingClub?.name || 'Selling club'} rejected ${buyingClub.name}'s €${(fee/1e6).toFixed(1)}M offer. ${reason}`), ...news].slice(0,40);
+        }
 
+        set({ transfers, players, clubs, news, error: null });
         const guest = loadGuestState();
         if (guest) {
-          guest.transfers = newTransfers;
+          guest.transfers = transfers;
+          guest.players = players;
+          guest.clubs = clubs as any;
+          (guest as any).news = news;
           saveGuestState(guest);
         }
       },
@@ -486,6 +517,62 @@ export const useGameStore = create<GameStore>()(
         set({ coach, news });
         const guest = loadGuestState();
         if (guest) { (guest as any).coach = coach; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      hireCoach: (name: string) => {
+        const state = get();
+        const club = state.clubs.find((c) => c.id === state.activeClubId);
+        const coach: CoachProfile = {
+          name: name || 'New Coach',
+          age: 40,
+          nationality: 'International',
+          avatar_seed: `${name}-${Date.now()}`,
+          skin: '#c68642',
+          hair: '#2b1f14',
+          hair_style: 'short',
+          outfit: '#1d4ed8',
+          beard: 'none',
+        };
+        const news = [makeNews('manager', `Coach hired: ${coach.name}`, `${club?.name || 'Club'} appointed ${coach.name} as the new coach.`), ...(state.news || [])].slice(0,40);
+        set({ coach, news });
+        const guest = loadGuestState();
+        if (guest) { (guest as any).coach = coach; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      fireCoach: () => {
+        const state = get();
+        const club = state.clubs.find((c) => c.id === state.activeClubId);
+        const oldName = state.coach?.name || 'The coach';
+        const news = [makeNews('manager', `Coach fired: ${oldName}`, `${club?.name || 'Club'} parted ways with ${oldName}. Fans are waiting for a new appointment.`), ...(state.news || [])].slice(0,40);
+        set({ coach: null, news });
+        const guest = loadGuestState();
+        if (guest) { (guest as any).coach = null; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      buildCustomStadium: (name: string, capacity: number, seatColor: string, pitchColor: string) => {
+        const state = get();
+        const club = state.clubs.find((c) => c.id === state.activeClubId);
+        if (!club) return;
+        const cap = Math.max(5000, Math.min(120000, Math.floor(capacity || 10000)));
+        const cost = Math.floor(cap * 3000);
+        if (club.transfer_budget < cost) { set({ error: 'Not enough transfer budget to build this custom stadium.' }); return; }
+        const stadium: Stadium = {
+          id: `custom_${Date.now()}`,
+          name: name || `${club.name} Arena`,
+          capacity: cap,
+          style: 'modern',
+          pitch_color: pitchColor || '#2f8f4e',
+          seat_color: seatColor || '#1d4ed8',
+          roof_color: '#334155',
+          tier: club.tier || 3,
+          cost,
+        };
+        const stadiums = [stadium, ...state.stadiums];
+        const clubs = state.clubs.map((c) => c.id === club.id ? { ...c, transfer_budget: c.transfer_budget - cost, stadium_id: stadium.id, stadium_name: stadium.name, stadium_capacity: stadium.capacity } : c);
+        const news = [makeNews('stadium', `${club.name} built ${stadium.name}`, `Custom stadium completed (${cap.toLocaleString()} seats). Cost €${(cost/1e6).toFixed(1)}M.`), ...(state.news || [])].slice(0,40);
+        set({ stadiums, clubs, news, error: null });
+        const guest = loadGuestState();
+        if (guest) { guest.clubs = clubs as any; (guest as any).news = news; (guest as any).stadiums = stadiums; saveGuestState(guest); }
       },
 
       upgradeStadium: (stadiumId: string) => {
