@@ -23,10 +23,17 @@ export default function DashboardPage() {
     game_state,
     activeClubId,
     setActiveClub,
+    initGame,
     isLoading,
     error,
   } = useGameStore();
   const { t } = useTranslation()!;
+
+  useEffect(() => {
+    if (!clubs || clubs.length === 0) {
+      initGame();
+    }
+  }, [clubs, initGame]);
 
   if (isLoading) {
     return (

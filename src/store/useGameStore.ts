@@ -42,6 +42,7 @@ interface GameStore {
 
   // Actions
   initGame: (userId?: string) => void;
+  ensureWorldMeta: () => void;
   setActiveClub: (club_id: string | null) => void;
   updateClubTactics: (club_id: string, tactics: any) => void;
   setSquadSelection: (fixtureId: string, club_id: string, selections: any[]) => void;
@@ -80,8 +81,11 @@ export const useGameStore = create<GameStore>()(
           const hasWorldData = guest && guest.clubs && guest.clubs.length > 0;
 
           if (guest && hasWorldData) {
+            const world = buildWorldState();
             set({
               ...guest,
+              nations: world.nations,
+              leagues: world.leagues,
               userId: userId || null,
               isGuest: !userId,
               isLoading: false,
@@ -130,6 +134,8 @@ export const useGameStore = create<GameStore>()(
 
           set({
             ...initialState,
+            nations: world.nations,
+            leagues: world.leagues,
             activeClubId,
             userId: userId || null,
             isGuest: !userId,
@@ -140,6 +146,13 @@ export const useGameStore = create<GameStore>()(
         } catch (e: any) {
           set({ isLoading: false, error: e.message || 'Failed to initialize game' });
         }
+      },
+
+      ensureWorldMeta: () => {
+        const state = get();
+        if (state.nations.length > 0 && state.leagues.length > 0) return;
+        const world = buildWorldState();
+        set({ nations: world.nations, leagues: world.leagues });
       },
 
       setActiveClub: (club_id) => set({ activeClubId: club_id }),
