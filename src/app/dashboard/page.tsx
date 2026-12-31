@@ -11,12 +11,14 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Trophy, Wallet, Clock, Users, TrendingUp, AlertCircle, Globe, Newspaper, Building2, UserCog } from 'lucide-react';
 import { useTranslation } from '@/contexts/TranslationContext';
+import { CoachAvatar } from '@/components/CoachAvatar';
+import { SPONSORS } from '@/lib/sponsors';
 
 export default function DashboardPage() {
   const {
     clubs, players, fixtures, standings, game_state, activeClubId, setActiveClub,
     initGame, chooseClub, advanceMatchday, isLoading, error, news, leagues, nations,
-    coach, stadiums, setCoach, upgradeStadium, hireCoach, fireCoach, buildCustomStadium,
+    coach, stadiums, setCoach, upgradeStadium, hireCoach, fireCoach, buildCustomStadium, setClubKit, signSponsor,
   } = useGameStore();
   const { t } = useTranslation()!;
 
@@ -32,12 +34,15 @@ export default function DashboardPage() {
   const [stadiumCapacity, setStadiumCapacity] = useState('25000');
   const [stadiumSeatColor, setStadiumSeatColor] = useState('#1d4ed8');
   const [stadiumPitchColor, setStadiumPitchColor] = useState('#2f8f4e');
+  const [kitPrimary, setKitPrimary] = useState('#10b981');
+  const [kitSecondary, setKitSecondary] = useState('#0f172a');
 
   useEffect(() => { if (!clubs || clubs.length === 0) initGame(); }, [clubs, initGame]);
   useEffect(() => { if (coach) { setCoachName(coach.name); setCoachSkin(coach.skin); setCoachHair(coach.hair); setCoachOutfit(coach.outfit); setCoachStyle(coach.hair_style); } }, [coach]);
 
   const club = activeClubId ? clubs.find((c) => c.id === activeClubId) : null;
   const clubPlayers = club ? players.filter((p) => p.club_id === club.id) : [];
+  useEffect(() => { if (club) { setKitPrimary(club.kit_primary || '#10b981'); setKitSecondary(club.kit_secondary || '#0f172a'); } }, [club?.id]);
   const nextFixture = fixtures.find((f) => (f.home_club_id === club?.id || f.away_club_id === club?.id) && f.status === 'scheduled');
   const myStanding = club ? standings.find((s) => s.club_id === club.id && s.league_id === club.league_id) : null;
   const currentStadium = stadiums.find((s) => s.id === club?.stadium_id) || stadiums.find((s) => s.name === club?.stadium_name);
@@ -232,22 +237,46 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <Card padding="md">
-        <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><UserCog className="w-4 h-4" /> Manager / Coach Customization</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input className="bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white" value={coachName} onChange={(e)=>setCoachName(e.target.value)} placeholder="Coach name" />
-          <select className="bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white" value={coachStyle} onChange={(e)=>setCoachStyle(e.target.value as any)}>
-            <option value="short">Short hair</option><option value="fade">Fade</option><option value="afro">Afro</option><option value="long">Long hair</option><option value="bald">Bald</option>
-          </select>
-          <div className="flex items-center gap-3 text-xs text-slate-300"><label>Skin</label><input type="color" value={coachSkin} onChange={(e)=>setCoachSkin(e.target.value)} /><label>Hair</label><input type="color" value={coachHair} onChange={(e)=>setCoachHair(e.target.value)} /><label>Outfit</label><input type="color" value={coachOutfit} onChange={(e)=>setCoachOutfit(e.target.value)} /></div>
-          <div className="flex gap-2">
-            <Button variant="primary" className="py-2 text-xs flex-1" onClick={()=>setCoach({ name: coachName || 'Manager', age: coach?.age || 35, nationality: coach?.nationality || 'International', avatar_seed: coachName || 'coach', skin: coachSkin, hair: coachHair, hair_style: coachStyle, outfit: coachOutfit, beard: coach?.beard || 'stubble' })}>Save Coach</Button>
-            <Button variant="secondary" className="py-2 text-xs" onClick={()=>hireCoach(coachName || 'New Coach')}>Hire</Button>
-            <Button variant="danger" className="py-2 text-xs" onClick={()=>fireCoach()}>Fire</Button>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card padding="md">
+          <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><UserCog className="w-4 h-4" /> Manager / Coach Customization</h3>
+          <div className="flex gap-4 items-start">
+            <CoachAvatar coach={coach} size={84} />
+            <div className="flex-1 space-y-2">
+              <input className="w-full bg-slate-800 border border-slate-700 rounded px-3 py-2 text-sm text-white" value={coachName} onChange={(e)=>setCoachName(e.target.value)} placeholder="Coach name" />
+              <div className="flex flex-wrap gap-2 items-center text-xs text-slate-300">
+                <label>Skin</label><input type="color" value={coachSkin} onChange={(e)=>setCoachSkin(e.target.value)} />
+                <label>Hair</label><input type="color" value={coachHair} onChange={(e)=>setCoachHair(e.target.value)} />
+                <label>Outfit</label><input type="color" value={coachOutfit} onChange={(e)=>setCoachOutfit(e.target.value)} />
+                <select className="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={coachStyle} onChange={(e)=>setCoachStyle(e.target.value as any)}>
+                  <option value="short">Short</option><option value="fade">Fade</option><option value="afro">Afro</option><option value="long">Long</option><option value="bald">Bald</option>
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="primary" className="py-2 text-xs" onClick={()=>setCoach({ name: coachName || 'Manager', age: coach?.age || 35, nationality: coach?.nationality || 'International', avatar_seed: coachName || 'coach', skin: coachSkin, hair: coachHair, hair_style: coachStyle, outfit: coachOutfit, beard: coach?.beard || 'stubble' })}>Save</Button>
+                <Button variant="secondary" className="py-2 text-xs" onClick={()=>hireCoach(coachName || 'New Coach')}>Hire</Button>
+                <Button variant="danger" className="py-2 text-xs" onClick={()=>fireCoach()}>Fire</Button>
+              </div>
+            </div>
           </div>
-        </div>
-        <p className="text-xs text-slate-500 mt-2">Hire/Fire creates news events and updates your manager profile (local career mode).</p>
-      </Card>
+        </Card>
+
+        <Card padding="md">
+          <h3 className="text-sm font-semibold text-slate-300 mb-4">Kits & Sponsors</h3>
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 text-xs text-slate-300"><label>Primary kit</label><input type="color" value={kitPrimary} onChange={(e)=>setKitPrimary(e.target.value)} /><label>Secondary</label><input type="color" value={kitSecondary} onChange={(e)=>setKitSecondary(e.target.value)} /><Button size="sm" variant="secondary" className="text-xs" onClick={()=>setClubKit(kitPrimary, kitSecondary)}>Save Kit</Button></div>
+            <div className="flex items-center gap-2 text-xs text-slate-400">Current sponsor: <span className="text-white">{(club as any).sponsor_name || 'None'}</span></div>
+            <div className="grid grid-cols-2 gap-2">
+              {SPONSORS.map(sp => (
+                <button key={sp.id} onClick={()=>signSponsor(sp.id)} className="text-left p-2 rounded border border-slate-700 bg-slate-800/50 hover:bg-slate-800 text-xs">
+                  <div className="text-white">{sp.logo} {sp.name}</div>
+                  <div className="text-emerald-400">+€{(sp.bonus/1e6).toFixed(1)}M</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+      </div>
 
       <Card padding="md">
         <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><Users className="w-4 h-4" /> Squad ({clubPlayers.length})</h3>

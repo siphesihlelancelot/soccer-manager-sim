@@ -22,6 +22,7 @@ import {
 import { loadGuestState, saveGuestState, clearGuestState } from '@/lib/supabase';
 import { buildWorldState } from '@/lib/worldGenerator';
 import { STADIUM_TEMPLATES, getDefaultStadiumForClub } from '@/lib/stadiums';
+import { SPONSORS } from '@/lib/sponsors';
 
 function shuffle<T>(arr: T[], seed = 1): T[] {
   const a = [...arr];
@@ -158,6 +159,9 @@ interface GameStore {
   fireStaff: (id: string) => void;
   respondToTransfer: (transferId: string, action: 'accept' | 'reject' | 'counter', counterFee?: number) => void;
   applyTraining: (focus: 'fitness'|'attacking'|'defending'|'tactical') => void;
+  recordMatchResult: (fixtureId: string, homeScore: number, awayScore: number, events: any[]) => void;
+  setClubKit: (primary: string, secondary: string) => void;
+  signSponsor: (sponsorId: string) => void;
 }
 
 export const useGameStore = create<GameStore>()(
@@ -626,6 +630,60 @@ export const useGameStore = create<GameStore>()(
         set({ players, news });
         const guest = loadGuestState();
         if (guest) { guest.players = players; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      recordMatchResult: (fixtureId, homeScore, awayScore, events) => {
+        const state = get();
+        const fx = state.fixtures.find((f) => f.id === fixtureId);
+        if (!fx || fx.status === 'completed') return;
+        const season = state.game_state?.current_season || 1;
+        let fixtures = state.fixtures.map((f) => f.id === fixtureId ? { ...f, home_score: homeScore, away_score: awayScore, status: 'completed' as const, match_events: events, updated_at: new Date().toISOString() } : f);
+        let standings = [...state.standings];
+        const update = (clubId: string, gf: number, ga: number) => {
+          let s = standings.find((st) => st.club_id === clubId && st.league_id === fx.league_id && st.season === season);
+          if (!s) {
+            s = { id: `st_${fx.league_id}_${season}_${clubId}`, league_id: fx.league_id!, club_id: clubId, season, played:0,won:0,drawn:0,lost:0,gf:0,ga:0,gd:0,points:0, position:0, updated_at:new Date().toISOString() };
+            standings.push(s);
+          }
+          s.played += 1; s.gf += gf; s.ga += ga; s.gd = s.gf - s.ga;
+          if (gf > ga) { s.won += 1; s.points += 3; } else if (gf === ga) { s.drawn += 1; s.points += 1; } else { s.lost += 1; }
+        };
+        update(fx.home_club_id!, homeScore, awayScore);
+        update(fx.away_club_id!, awayScore, homeScore);
+        const lids = Array.from(new Set(standings.map((s) => s.league_id)));
+        for (const lid of lids) {
+          const table = standings.filter((s) => s.league_id === lid && s.season === season).sort((a,b)=>b.points-a.points || b.gd-a.gd || b.gf-a.gf);
+          table.forEach((r,i)=>{ r.position = i+1; });
+        }
+        const home = state.clubs.find(c=>c.id===fx.home_club_id)?.name || 'Home';
+        const away = state.clubs.find(c=>c.id===fx.away_club_id)?.name || 'Away';
+        const news = [makeNews('match', `FT: ${home} ${homeScore}-${awayScore} ${away}`, `Matchday ${fx.matchday || ''} produced a ${homeScore}-${awayScore} result.`), ...(state.news||[])].slice(0,40);
+        set({ fixtures, standings, news });
+        const guest = loadGuestState();
+        if (guest) { guest.fixtures = fixtures; guest.standings = standings; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      setClubKit: (primary, secondary) => {
+        const state = get();
+        const clubId = state.activeClubId;
+        if (!clubId) return;
+        const clubs = state.clubs.map((c:any)=> c.id===clubId ? { ...c, kit_primary: primary, kit_secondary: secondary } : c);
+        const news = [makeNews('club','Kit updated','Your club kit colors were updated.'), ...(state.news||[])].slice(0,40);
+        set({ clubs, news });
+        const guest = loadGuestState();
+        if (guest) { guest.clubs = clubs as any; (guest as any).news = news; saveGuestState(guest); }
+      },
+
+      signSponsor: (sponsorId) => {
+        const state = get();
+        const club = state.clubs.find((c:any)=>c.id===state.activeClubId) as any;
+        const sponsor = SPONSORS.find(s=>s.id===sponsorId);
+        if (!club || !sponsor) return;
+        const clubs = state.clubs.map((c:any)=> c.id===club.id ? { ...c, sponsor_name: sponsor.name, sponsor_bonus: sponsor.bonus, transfer_budget: (c.transfer_budget||0) + sponsor.bonus } : c);
+        const news = [makeNews('sponsor', `Sponsor signed: ${sponsor.name}`, `${club.name} signed ${sponsor.name} for a €${(sponsor.bonus/1e6).toFixed(1)}M bonus.`), ...(state.news||[])].slice(0,40);
+        set({ clubs, news });
+        const guest = loadGuestState();
+        if (guest) { guest.clubs = clubs as any; (guest as any).news = news; saveGuestState(guest); }
       },
 
       respondToTransfer: (transferId: string, action: 'accept' | 'reject' | 'counter', counterFee?: number) => {

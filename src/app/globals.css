@@ -47,3 +47,9 @@ html {
 .animate-fade-in {
   animation: fade-in 0.3s ease-out forwards;
 }
+
+.football-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.football-bg .ball { position: absolute; font-size: 28px; opacity: 0.12; animation: floatBall linear infinite; }
+.football-bg .pitch-line { position: absolute; width: 120vmax; height: 120vmax; border: 2px solid rgba(16,185,129,0.08); border-radius: 50%; top: -20vmax; right: -20vmax; }
+.football-bg .pitch-line.two { width: 70vmax; height: 70vmax; top: 30vh; left: -10vmax; right:auto; }
+@keyframes floatBall { 0% { transform: translateY(110vh) rotate(0deg); } 100% { transform: translateY(-20vh) rotate(720deg); } }
