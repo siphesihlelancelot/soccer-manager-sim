@@ -52,9 +52,12 @@ export default function MatchdayPage() {
   const [subIn, setSubIn] = useState('');
 
   const club = activeClubId ? clubs.find((c) => c.id === activeClubId) : clubs[0];
+  const [showAll, setShowAll] = useState(true);
+  const leagueFixtures = fixtures.filter((f) => !club?.league_id || f.league_id === club.league_id);
   const myFixtures = fixtures.filter((f) => f.home_club_id === club?.id || f.away_club_id === club?.id);
-  const upcoming = myFixtures.filter((f) => f.status === 'scheduled');
-  const completed = myFixtures.filter((f) => f.status === 'completed').slice(0, 8);
+  const base = showAll ? leagueFixtures : myFixtures;
+  const upcoming = base.filter((f) => f.status === 'scheduled').slice(0, 30);
+  const completed = base.filter((f) => f.status === 'completed').slice(0, 8);
 
   const liveFixture = live ? fixtures.find(f=>f.id===live.fixtureId) : null;
   const homeClub = liveFixture ? clubs.find(c=>c.id===liveFixture.home_club_id) : null;
@@ -244,7 +247,10 @@ export default function MatchdayPage() {
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8">
           <Card padding="md">
-            <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><Activity className="w-4 h-4" /> {t('matchday.upcoming')}</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-slate-300 flex items-center gap-2"><Activity className="w-4 h-4" /> {t('matchday.upcoming')}</h3>
+              <Button size="sm" variant="secondary" className="text-xs" onClick={()=>setShowAll(!showAll)}>{showAll ? 'Showing: League' : 'Showing: My Club'}</Button>
+            </div>
             <div className="space-y-3">
               {upcoming.length > 0 ? upcoming.map((f) => {
                 const hc = clubs.find((c) => c.id === f.home_club_id);

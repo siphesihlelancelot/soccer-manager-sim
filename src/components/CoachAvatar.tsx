@@ -5,7 +5,7 @@ import { CoachProfile } from '@/types/game';
 export function CoachAvatar({ coach, size=72 }: { coach: CoachProfile | null; size?: number }) {
   const c = coach || { name:'Coach', age:35, nationality:'', avatar_seed:'coach', skin:'#c68642', hair:'#2b1f14', hair_style:'short', outfit:'#0f766e', beard:'stubble' } as CoachProfile;
   return (
-    <div style={{width:size,height:size}} className="rounded-full overflow-hidden border border-slate-600 bg-slate-800 flex items-center justify-center">
+    <div style={{width:size,height:size}} className="rounded-full overflow-hidden border border-slate-600 bg-slate-800 flex items-center justify-center flex-shrink-0">
       <svg viewBox="0 0 100 100" width={size} height={size}>
         <rect width="100" height="100" fill="#1e293b"/>
         <circle cx="50" cy="44" r="20" fill={c.skin} />
