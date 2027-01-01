@@ -271,7 +271,7 @@ export default function MatchdayPage() {
                     </div>
                   </div>
                 );
-              }) : <div className="text-center text-slate-500 text-sm py-8"><p>{t('matchday.no_upcoming')}</p></div>}
+              }) : <div className="text-center text-slate-500 text-sm py-8"><p>{t('matchday.no_upcoming')}</p><p className="mt-2 text-xs">Go to Dashboard and choose a club to generate your season fixtures.</p><Button onClick={()=>window.location.assign('/dashboard')} variant="secondary" className="mt-3 text-xs">Go to Dashboard</Button></div>}
             </div>
           </Card>
         </div>

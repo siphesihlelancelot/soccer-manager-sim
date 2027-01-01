@@ -14,13 +14,14 @@ import { ArrowRight, EuroIcon, Globe } from 'lucide-react';
 import { useTranslation } from '@/contexts/TranslationContext';
 
 export default function TransfersPage() {
-  const { clubs, players, activeClubId, submitTransferBid, transfers } = useGameStore();
+  const { clubs, players, activeClubId, submitTransferBid, transfers, error } = useGameStore();
   const { t } = useTranslation()!;
   const club = activeClubId ? clubs.find((c) => c.id === activeClubId) : clubs[0];
   const [search, setSearch] = useState('');
   const [positionFilter, setPositionFilter] = useState('all');
   const [bidPlayerId, setBidPlayerId] = useState<string | null>(null);
   const [bidAmount, setBidAmount] = useState('');
+  const [message, setMessage] = useState('');
 
   const availablePlayers = players.filter(
     (p) =>
@@ -31,9 +32,10 @@ export default function TransfersPage() {
 
   const handleBid = (playerId: string, amount?: number) => {
     const fee = amount ?? parseInt(bidAmount, 10);
-    if (!fee || fee <= 0 || !club) return;
-    if (club.transfer_budget < fee) return;
+    if (!fee || fee <= 0 || !club) { setMessage('Invalid bid amount.'); return; }
+    if (club.transfer_budget < fee) { setMessage('Not enough budget for this bid.'); return; }
     submitTransferBid(playerId, club.id, fee);
+    setMessage('Bid submitted. Check "My Bids" below for the result.');
     setBidPlayerId(null);
     setBidAmount('');
   };
@@ -48,6 +50,7 @@ export default function TransfersPage() {
         <div className="flex gap-3"><Globe className="w-5 h-5 text-slate-400" /></div>
       </div>
 
+      {(message || error) && <div className="rounded border border-slate-700 bg-slate-800/60 px-4 py-2 text-sm text-emerald-300">{message || error}</div>}
       <div className="grid md:grid-cols-4 gap-1 lg:gap-4">
         <Input label={t('transfers.search_players')} value={search} onChange={(e) => setSearch(e.target.value)} className="md:col-span-2" />
         <select value={positionFilter} onChange={(e) => setPositionFilter(e.target.value as any)} className="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none">
