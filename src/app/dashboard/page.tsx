@@ -73,7 +73,7 @@ export default function DashboardPage() {
     return (
       <div className="space-y-6">
         <div className="rounded-xl overflow-hidden border border-slate-800">
-          <div className="h-40 bg-cover bg-center relative" style={{backgroundImage:'url(https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1600&q=60)'}}>
+          <div className="h-40 bg-cover bg-center relative" style={{backgroundImage:'url(/assets/image_edb0f224.jpg)'}}>
             <div className="absolute inset-0 bg-slate-950/60" />
             <div className="relative p-6">
               <h1 className="text-3xl font-bold text-white">Start Your Career</h1>
@@ -147,7 +147,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       <div className="rounded-xl overflow-hidden border border-slate-800">
-        <div className="h-36 bg-cover bg-center relative" style={{backgroundImage:'url(https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1600&q=60)'}}>
+        <div className="h-36 bg-cover bg-center relative" style={{backgroundImage:'url(/assets/image_20051671.jpg)'}}>
           <div className="absolute inset-0 bg-gradient-to-r from-slate-950/80 to-slate-950/20" />
           <div className="relative p-6 flex items-end justify-between h-full">
             <div>
@@ -188,7 +188,7 @@ export default function DashboardPage() {
         <Card padding="md">
           <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><Building2 className="w-4 h-4" /> Stadium (TV View)</h3>
           <div className="rounded-lg overflow-hidden border border-slate-700 mb-3 relative">
-            <div className="h-32 bg-cover bg-center" style={{backgroundImage:'url(https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=1200&q=60)'}} />
+            <div className="h-32 bg-cover bg-center" style={{backgroundImage:'url(/assets/image_5a6ae335.jpg)'}} />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent" />
             <div className="absolute bottom-2 left-2 right-2">
               <div className="text-xs text-white font-semibold">{currentStadium?.name || club.stadium_name || 'Home Stadium'}</div>

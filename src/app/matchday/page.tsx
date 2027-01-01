@@ -156,7 +156,7 @@ export default function MatchdayPage() {
   return (
     <div className="space-y-6">
       <div className="rounded-xl overflow-hidden border border-slate-800 relative">
-        <div className="h-40 bg-cover bg-center" style={{backgroundImage:'url(https://images.unsplash.com/photo-1522778119026-d647f0596c20?auto=format&fit=crop&w=1600&q=60)'}} />
+        <div className="h-40 bg-cover bg-center" style={{backgroundImage:'url(/assets/image_5a6ae335.jpg)'}} />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/40 to-transparent" />
         <div className="absolute inset-0 p-6 flex flex-col justify-end">
           <h1 className="text-2xl font-bold text-white">{t('matchday.title')}</h1>
