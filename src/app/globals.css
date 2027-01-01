@@ -53,3 +53,15 @@ html {
 .football-bg .pitch-line { position: absolute; width: 120vmax; height: 120vmax; border: 2px solid rgba(16,185,129,0.08); border-radius: 50%; top: -20vmax; right: -20vmax; }
 .football-bg .pitch-line.two { width: 70vmax; height: 70vmax; top: 30vh; left: -10vmax; right:auto; }
 @keyframes floatBall { 0% { transform: translateY(110vh) rotate(0deg); } 100% { transform: translateY(-20vh) rotate(720deg); } }
+
+.pitch3d-wrap { perspective: 900px; }
+.pitch3d { transform: rotateX(58deg) rotateZ(0deg); transform-origin: center bottom; position: relative; width: 100%; height: 320px; background: linear-gradient(180deg,#1f8f4d 0%,#166534 100%); border: 3px solid rgba(255,255,255,0.7); border-radius: 8px; box-shadow: 0 30px 60px rgba(0,0,0,0.45); overflow: hidden; }
+.pitch3d .midline { position:absolute; top:50%; left:0; right:0; height:2px; background:rgba(255,255,255,0.7); }
+.pitch3d .circle { position:absolute; width:90px; height:90px; border:2px solid rgba(255,255,255,0.7); border-radius:50%; top:50%; left:50%; transform:translate(-50%,-50%); }
+.pitch3d .box { position:absolute; width:40%; height:18%; left:30%; border:2px solid rgba(255,255,255,0.7); }
+.pitch3d .box.top { top:-2px; border-top:0; }
+.pitch3d .box.bottom { bottom:-2px; border-bottom:0; }
+.pitch3d .player-dot { position:absolute; width:26px; height:26px; border-radius:50%; transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center; font-size:8px; color:white; font-weight:700; border:2px solid white; box-shadow:0 4px 8px rgba(0,0,0,0.4); }
+.pitch3d .ball-dot { position:absolute; width:14px; height:14px; border-radius:50%; background:white; transform:translate(-50%,-50%); box-shadow:0 0 0 2px #111; transition: left 0.8s linear, top 0.8s linear; }
+@keyframes pulseBall { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.25)} }
+.ball-live { animation: pulseBall 1s infinite; }

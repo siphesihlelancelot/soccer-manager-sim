@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { useGameStore } from '@/store/useGameStore';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Play, Clock, Activity, RefreshCw } from 'lucide-react';
+import { Play, Clock, Activity } from 'lucide-react';
 import { useTranslation } from '@/contexts/TranslationContext';
 
 type LiveEvent = { minute: number; text: string; type: string; clubId?: string };
@@ -34,9 +34,9 @@ type LiveMatch = {
 const FORMATIONS = ['4-3-3','4-2-3-1','3-5-2','4-4-2'];
 
 function formationSlots(formation: string) {
+  if (formation === '4-2-3-1') return [{x:50,y:88,role:'GK'},{x:15,y:72,role:'DEF'},{x:38,y:72,role:'DEF'},{x:62,y:72,role:'DEF'},{x:85,y:72,role:'DEF'},{x:35,y:56,role:'MID'},{x:65,y:56,role:'MID'},{x:20,y:40,role:'MID'},{x:50,y:38,role:'MID'},{x:80,y:40,role:'MID'},{x:50,y:20,role:'FWD'}];
   const [d,m,f] = formation.split('-').map(Number);
-  if (formation === '4-2-3-1') return [{x:50,y:90,role:'GK'},{x:15,y:72,role:'DEF'},{x:38,y:72,role:'DEF'},{x:62,y:72,role:'DEF'},{x:85,y:72,role:'DEF'},{x:35,y:56,role:'MID'},{x:65,y:56,role:'MID'},{x:20,y:40,role:'MID'},{x:50,y:38,role:'MID'},{x:80,y:40,role:'MID'},{x:50,y:20,role:'FWD'}];
-  const slots = [{x:50,y:90,role:'GK'}];
+  const slots = [{x:50,y:88,role:'GK'}];
   for(let i=0;i<d;i++) slots.push({x:(100/(d+1))*(i+1),y:72,role:'DEF'});
   for(let i=0;i<m;i++) slots.push({x:(100/(m+1))*(i+1),y:48,role:'MID'});
   for(let i=0;i<f;i++) slots.push({x:(100/(f+1))*(i+1),y:24,role:'FWD'});
@@ -50,6 +50,7 @@ export default function MatchdayPage() {
   const [live, setLive] = useState<LiveMatch | null>(null);
   const [subOut, setSubOut] = useState('');
   const [subIn, setSubIn] = useState('');
+  const [view3d, setView3d] = useState(true);
 
   const club = activeClubId ? clubs.find((c) => c.id === activeClubId) : clubs[0];
   const [showAll, setShowAll] = useState(true);
@@ -62,7 +63,6 @@ export default function MatchdayPage() {
   const liveFixture = live ? fixtures.find(f=>f.id===live.fixtureId) : null;
   const homeClub = liveFixture ? clubs.find(c=>c.id===liveFixture.home_club_id) : null;
   const awayClub = liveFixture ? clubs.find(c=>c.id===liveFixture.away_club_id) : null;
-
   const homePlayers = useMemo(()=> players.filter(p=>p.club_id===homeClub?.id), [players, homeClub?.id]);
   const awayPlayers = useMemo(()=> players.filter(p=>p.club_id===awayClub?.id), [players, awayClub?.id]);
 
@@ -74,8 +74,7 @@ export default function MatchdayPage() {
     const sort = (arr:any[]) => [...arr].sort((a,b)=>b.current_ability-a.current_ability);
     const h = sort(hp); const a = sort(ap);
     setLive({
-      fixtureId,
-      minute: 0, phase: 'pre', homeScore:0, awayScore:0, homePoss:50, awayPoss:50,
+      fixtureId, minute: 0, phase: 'pre', homeScore:0, awayScore:0, homePoss:50, awayPoss:50,
       events: [{minute:0, text:'Kickoff coming up...', type:'info'}],
       homeFormation: '4-3-3', awayFormation: '4-3-3',
       homeXI: h.slice(0,11).map(p=>p.id), awayXI: a.slice(0,11).map(p=>p.id),
@@ -97,11 +96,9 @@ export default function MatchdayPage() {
     let m = { ...live, events:[...live.events] };
     if (m.phase === 'pre') m.phase = 'first';
     if (m.phase === 'ht') m.phase = 'second';
-
     const homeStr = strengthFor(m.homeXI, m.homeFormation);
     const awayStr = strengthFor(m.awayXI, m.awayFormation);
     const total = homeStr + awayStr || 1;
-
     while (m.minute < targetMinute) {
       m.minute += 1;
       const homeChance = homeStr/total;
@@ -139,8 +136,7 @@ export default function MatchdayPage() {
     if (max >= 5) return;
     const xiKey = side==='home'?'homeXI':'awayXI';
     const benchKey = side==='home'?'homeBench':'awayBench';
-    const xi = [...live[xiKey]];
-    const bench = [...live[benchKey]];
+    const xi = [...live[xiKey]]; const bench = [...live[benchKey]];
     if (!xi.includes(subOut) || !bench.includes(subIn)) return;
     const nextXI = xi.map(id=>id===subOut?subIn:id);
     const nextBench = bench.filter(id=>id!==subIn).concat(subOut);
@@ -148,7 +144,14 @@ export default function MatchdayPage() {
     setSubOut(''); setSubIn('');
   };
 
-  const liveSlots = formationSlots(live?.homeFormation || '4-3-3');
+  const ballPos = () => {
+    if (!live) return {x:50,y:50};
+    const last = live.events[0];
+    if (last?.type === 'goal') return {x:50,y: last.clubId===liveFixture?.home_club_id ? 12 : 88};
+    if (last?.type === 'chance' || last?.type === 'save') return {x:50 + (Math.random()*20-10), y: last.clubId===liveFixture?.home_club_id ? 25 : 75};
+    return {x: 50 + (live.homePoss-50)/2, y: 50 + (Math.random()*10-5)};
+  };
+  const ball = ballPos();
 
   return (
     <div className="space-y-6">
@@ -157,7 +160,7 @@ export default function MatchdayPage() {
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/40 to-transparent" />
         <div className="absolute inset-0 p-6 flex flex-col justify-end">
           <h1 className="text-2xl font-bold text-white">{t('matchday.title')}</h1>
-          <p className="text-slate-200">{t('matchday.watch_matches')} • Live 2D match center</p>
+          <p className="text-slate-200">{t('matchday.watch_matches')} • Live 2D/3D match center</p>
         </div>
       </div>
 
@@ -170,6 +173,7 @@ export default function MatchdayPage() {
               <div className="text-xs text-slate-400">Minute {live.minute}' • Possession {live.homePoss}% - {live.awayPoss}%</div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button onClick={()=>setView3d(!view3d)} variant="secondary" className="text-xs">{view3d ? '3D View' : '2D View'}</Button>
               {live.phase==='pre' && <Button onClick={()=>simChunk(45)} variant="primary" className="text-xs">Kick Off (to HT)</Button>}
               {live.phase==='first' && <Button onClick={()=>simChunk(45)} variant="primary" className="text-xs">Sim to Half Time</Button>}
               {live.phase==='ht' && <Button onClick={()=>simChunk(90)} variant="primary" className="text-xs">Start 2nd Half</Button>}
@@ -181,63 +185,49 @@ export default function MatchdayPage() {
 
           <div className="grid lg:grid-cols-12 gap-4">
             <div className="lg:col-span-7">
-              <div className="rounded-lg border border-slate-700 bg-green-900/30 p-3">
+              <div className="rounded-lg border border-slate-700 bg-slate-900/40 p-3">
                 <div className="flex justify-between text-xs text-slate-300 mb-2"><span>{homeClub?.name} ({live.homeFormation})</span><span>{awayClub?.name} ({live.awayFormation})</span></div>
-                <svg viewBox="0 0 100 100" className="w-full h-[320px] bg-green-800/40 rounded">
-                  <rect x="1" y="1" width="98" height="98" fill="none" stroke="rgba(255,255,255,0.4)" />
-                  <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,0.35)" />
-                  <circle cx="50" cy="50" r="9" fill="none" stroke="rgba(255,255,255,0.35)" />
-                  <rect x="30" y="80" width="40" height="19" fill="none" stroke="rgba(255,255,255,0.35)" />
-                  <rect x="30" y="1" width="40" height="19" fill="none" stroke="rgba(255,255,255,0.35)" />
-                  {liveSlots.map((s, i) => {
-                    const p = players.find(pl=>pl.id===live.homeXI[i]);
-                    return <g key={`h-${i}`}><circle cx={s.x} cy={s.y} r="2.8" fill="#34d399" /><text x={s.x} y={s.y-4} fontSize="3" fill="white" textAnchor="middle">{(p?.name||'').split(' ').slice(-1)[0]}</text></g>;
-                  })}
-                  {formationSlots(live.awayFormation).map((s, i) => {
-                    const p = players.find(pl=>pl.id===live.awayXI[i]);
-                    const y = 100 - s.y;
-                    return <g key={`a-${i}`}><circle cx={s.x} cy={y} r="2.8" fill="#f87171" /><text x={s.x} y={y+5} fontSize="3" fill="white" textAnchor="middle">{(p?.name||'').split(' ').slice(-1)[0]}</text></g>;
-                  })}
-                </svg>
+                {view3d ? (
+                  <div className="pitch3d-wrap">
+                    <div className="pitch3d">
+                      <div className="midline" />
+                      <div className="circle" />
+                      <div className="box top" />
+                      <div className="box bottom" />
+                      {formationSlots(live.homeFormation).map((s,i)=>{ const p=players.find(pl=>pl.id===live.homeXI[i]); return <div key={`h-${i}`} className="player-dot" style={{left:`${s.x}%`,top:`${s.y}%`,background:'#10b981'}} title={p?.name}>{(p?.name||'?').slice(0,2).toUpperCase()}</div>; })}
+                      {formationSlots(live.awayFormation).map((s,i)=>{ const p=players.find(pl=>pl.id===live.awayXI[i]); return <div key={`a-${i}`} className="player-dot" style={{left:`${s.x}%`,top:`${100-s.y}%`,background:'#ef4444'}} title={p?.name}>{(p?.name||'?').slice(0,2).toUpperCase()}</div>; })}
+                      <div className={`ball-dot ${live.phase!=='pre' && live.phase!=='ft' && live.phase!=='ht' ? 'ball-live' : ''}`} style={{left:`${ball.x}%`, top:`${ball.y}%`}} />
+                    </div>
+                  </div>
+                ) : (
+                  <svg viewBox="0 0 100 100" className="w-full h-[320px] bg-green-800/40 rounded">
+                    <rect x="1" y="1" width="98" height="98" fill="none" stroke="rgba(255,255,255,0.4)" />
+                    <line x1="0" y1="50" x2="100" y2="50" stroke="rgba(255,255,255,0.35)" />
+                    <circle cx="50" cy="50" r="9" fill="none" stroke="rgba(255,255,255,0.35)" />
+                    {formationSlots(live.homeFormation).map((s, i) => { const p = players.find(pl=>pl.id===live.homeXI[i]); return <g key={`h-${i}`}><circle cx={s.x} cy={s.y} r="2.8" fill="#34d399" /><text x={s.x} y={s.y-4} fontSize="3" fill="white" textAnchor="middle">{(p?.name||'').split(' ').slice(-1)[0]}</text></g>; })}
+                    {formationSlots(live.awayFormation).map((s, i) => { const p = players.find(pl=>pl.id===live.awayXI[i]); const y = 100 - s.y; return <g key={`a-${i}`}><circle cx={s.x} cy={y} r="2.8" fill="#f87171" /><text x={s.x} y={y+5} fontSize="3" fill="white" textAnchor="middle">{(p?.name||'').split(' ').slice(-1)[0]}</text></g>; })}
+                    <circle cx={ball.x} cy={ball.y} r="2" fill="white" />
+                  </svg>
+                )}
               </div>
             </div>
 
             <div className="lg:col-span-5 space-y-3">
               <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs text-slate-400">Home formation</label>
-                  <select className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={live.homeFormation} onChange={(e)=>setLive({...live, homeFormation:e.target.value})}>
-                    {FORMATIONS.map(f=><option key={f} value={f}>{f}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400">Away formation</label>
-                  <select className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={live.awayFormation} onChange={(e)=>setLive({...live, awayFormation:e.target.value})}>
-                    {FORMATIONS.map(f=><option key={f} value={f}>{f}</option>)}
-                  </select>
-                </div>
+                <div><label className="text-xs text-slate-400">Home formation</label><select className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={live.homeFormation} onChange={(e)=>setLive({...live, homeFormation:e.target.value})}>{FORMATIONS.map(f=><option key={f} value={f}>{f}</option>)}</select></div>
+                <div><label className="text-xs text-slate-400">Away formation</label><select className="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={live.awayFormation} onChange={(e)=>setLive({...live, awayFormation:e.target.value})}>{FORMATIONS.map(f=><option key={f} value={f}>{f}</option>)}</select></div>
               </div>
-
               <div className="p-3 rounded border border-slate-700 bg-slate-800/40">
                 <div className="text-xs text-slate-300 mb-2">Substitution (home team) — used {live.subsUsedHome}/5</div>
                 <div className="grid grid-cols-2 gap-2 mb-2">
-                  <select className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={subOut} onChange={(e)=>setSubOut(e.target.value)}>
-                    <option value="">Sub out...</option>
-                    {live.homeXI.map(id=>{const p=players.find(x=>x.id===id); return <option key={id} value={id}>{p?.name}</option>;})}
-                  </select>
-                  <select className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={subIn} onChange={(e)=>setSubIn(e.target.value)}>
-                    <option value="">Sub in...</option>
-                    {live.homeBench.map(id=>{const p=players.find(x=>x.id===id); return <option key={id} value={id}>{p?.name}</option>;})}
-                  </select>
+                  <select className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={subOut} onChange={(e)=>setSubOut(e.target.value)}><option value="">Sub out...</option>{live.homeXI.map(id=>{const p=players.find(x=>x.id===id); return <option key={id} value={id}>{p?.name}</option>;})}</select>
+                  <select className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white" value={subIn} onChange={(e)=>setSubIn(e.target.value)}><option value="">Sub in...</option>{live.homeBench.map(id=>{const p=players.find(x=>x.id===id); return <option key={id} value={id}>{p?.name}</option>;})}</select>
                 </div>
                 <Button size="sm" variant="secondary" className="text-xs" onClick={()=>makeSub('home')}>Make Sub</Button>
               </div>
-
               <div className="p-3 rounded border border-slate-700 bg-slate-800/40 max-h-[260px] overflow-y-auto">
                 <div className="text-xs text-slate-300 mb-2">Match Events</div>
-                <div className="space-y-2">
-                  {live.events.slice(0,20).map((e,i)=>(<div key={i} className="text-xs text-slate-300"><span className="text-emerald-400 font-mono mr-2">{e.minute}'</span>{e.text}</div>))}
-                </div>
+                <div className="space-y-2">{live.events.slice(0,20).map((e,i)=>(<div key={i} className="text-xs text-slate-300"><span className="text-emerald-400 font-mono mr-2">{e.minute}'</span>{e.text}</div>))}</div>
               </div>
             </div>
           </div>
@@ -283,17 +273,10 @@ export default function MatchdayPage() {
               {completed.length > 0 ? completed.map((f) => {
                 const hc = clubs.find((c) => c.id === f.home_club_id);
                 const ac = clubs.find((c) => c.id === f.away_club_id);
-                return (
-                  <div key={f.id} className="flex items-center justify-between px-3 py-2 rounded bg-slate-800/50 border border-slate-700/50">
-                    <div className="text-xs text-slate-300">{hc?.short_name || hc?.name}</div>
-                    <div className="text-xs font-mono font-bold text-slate-200">{f.home_score} – {f.away_score}</div>
-                    <div className="text-xs text-slate-300">{ac?.short_name || ac?.name}</div>
-                  </div>
-                );
+                return <div key={f.id} className="flex items-center justify-between px-3 py-2 rounded bg-slate-800/50 border border-slate-700/50"><div className="text-xs text-slate-300">{hc?.short_name || hc?.name}</div><div className="text-xs font-mono font-bold text-slate-200">{f.home_score} – {f.away_score}</div><div className="text-xs text-slate-300">{ac?.short_name || ac?.name}</div></div>;
               }) : <div className="text-center text-slate-500 text-sm py-4">{t('matchday.no_results')}</div>}
             </div>
           </Card>
-
           <Card padding="md" className="mt-4">
             <h3 className="text-sm font-semibold text-slate-300 mb-3">Quick Actions</h3>
             <div className="space-y-2">
