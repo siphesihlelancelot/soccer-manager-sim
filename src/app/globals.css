@@ -65,3 +65,20 @@ html {
 .pitch3d .ball-dot { position:absolute; width:14px; height:14px; border-radius:50%; background:white; transform:translate(-50%,-50%); box-shadow:0 0 0 2px #111; transition: left 0.8s linear, top 0.8s linear; }
 @keyframes pulseBall { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.25)} }
 .ball-live { animation: pulseBall 1s infinite; }
+
+.sprite-tile {
+  --cols: 5;
+  --rows: 4;
+  --index: 0;
+  --col: mod(var(--index), var(--cols));
+  --row: round(down, calc(var(--index) / var(--cols)), 1);
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-image: url('/assets/stadiums-5x4.jpg');
+  background-size: calc(var(--cols) * 100%) calc(var(--rows) * 100%);
+  background-position:
+    calc(var(--col) * (100% / (var(--cols) - 1)))
+    calc(var(--row) * (100% / (var(--rows) - 1)));
+  background-repeat: no-repeat;
+  border-radius: 10px;
+}

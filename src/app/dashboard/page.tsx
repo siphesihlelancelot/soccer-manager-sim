@@ -13,6 +13,7 @@ import { Trophy, Wallet, Clock, Users, TrendingUp, AlertCircle, Globe, Newspaper
 import { useTranslation } from '@/contexts/TranslationContext';
 import { CoachAvatar } from '@/components/CoachAvatar';
 import { SPONSORS } from '@/lib/sponsors';
+import { sliceSpriteSheet } from '@/lib/spriteSheet';
 
 export default function DashboardPage() {
   const {
@@ -36,6 +37,7 @@ export default function DashboardPage() {
   const [stadiumPitchColor, setStadiumPitchColor] = useState('#2f8f4e');
   const [kitPrimary, setKitPrimary] = useState('#10b981');
   const [kitSecondary, setKitSecondary] = useState('#0f172a');
+  const [stadiumImg, setStadiumImg] = useState<string>('');
 
   useEffect(() => { if (!clubs || clubs.length === 0) initGame(); }, [clubs, initGame]);
   useEffect(() => { if (coach) { setCoachName(coach.name); setCoachSkin(coach.skin); setCoachHair(coach.hair); setCoachOutfit(coach.outfit); setCoachStyle(coach.hair_style); } }, [coach]);
@@ -46,6 +48,14 @@ export default function DashboardPage() {
   const nextFixture = fixtures.find((f) => (f.home_club_id === club?.id || f.away_club_id === club?.id) && f.status === 'scheduled');
   const myStanding = club ? standings.find((s) => s.club_id === club.id && s.league_id === club.league_id) : null;
   const currentStadium = stadiums.find((s) => s.id === club?.stadium_id) || stadiums.find((s) => s.name === club?.stadium_name);
+  useEffect(() => {
+    if (!club) return;
+    sliceSpriteSheet('/assets/stadiums-5x4.jpg', 5, 4, true).then((tiles) => {
+      if (!tiles.length) return;
+      const idx = Math.abs((currentStadium?.id || club.id).split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % tiles.length;
+      setStadiumImg(tiles[idx]);
+    }).catch(() => {});
+  }, [club?.id, currentStadium?.id]);
 
   const nationList = useMemo(() => {
     const ids = new Set(leagues.map((l) => l.nation_id).filter(Boolean));
@@ -187,6 +197,9 @@ export default function DashboardPage() {
 
         <Card padding="md">
           <h3 className="text-sm font-semibold text-slate-300 mb-4 flex items-center gap-2"><Building2 className="w-4 h-4" /> Stadium (TV View)</h3>
+          <div className="rounded-lg overflow-hidden border border-slate-700 mb-3 bg-slate-900">
+            {stadiumImg ? <img src={stadiumImg} alt="Stadium" className="w-full aspect-video object-contain" /> : <div className="sprite-tile" style={{ ['--cols' as any]: 5, ['--rows' as any]: 4, ['--index' as any]: Math.abs((currentStadium?.id || club.id || '0').split('').reduce((a:number,c:string)=>a+c.charCodeAt(0),0)) % 20 }} />}
+          </div>
           <div className="rounded-lg overflow-hidden border border-slate-700 mb-3 relative">
             <div className="h-32 bg-cover bg-center" style={{backgroundImage:'url(/assets/image_5a6ae335.jpg)'}} />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent" />
